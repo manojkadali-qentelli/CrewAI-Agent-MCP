@@ -8,8 +8,10 @@ from engineering_team.crew import EngineeringTeam
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
 
-# Create output directory if it doesn't exist
-os.makedirs('output', exist_ok=True)
+# Create engineering_team root output directory if it doesn't exist
+_root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# output folder lives in the project engineering_team root (next to src)
+os.makedirs(os.path.join(_root_dir, 'output'), exist_ok=True)
 
 requirements = """
 A simple account management system for a trading simulation platform.
@@ -37,9 +39,53 @@ def run():
         'class_name': class_name
     }
 
-    # Create and run the crew
-    result = EngineeringTeam().crew().kickoff(inputs=inputs)
+    # Run the crew from the engineering_team root so outputs land in engineering_team/output
+    orig_cwd = os.getcwd()
+    package_dir = os.path.dirname(os.path.abspath(__file__))
+    root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    os.chdir(root_dir)
+
+    # Ensure output is created and importable
+    output_dir = os.path.join(root_dir, 'output')
+    os.makedirs(output_dir, exist_ok=True)
+
+    # Clear previous outputs so each run starts fresh
+    def _clear_output_dir(path: str):
+        import shutil
+        for entry in os.listdir(path):
+            full = os.path.join(path, entry)
+            try:
+                if os.path.isfile(full) or os.path.islink(full):
+                    os.remove(full)
+                elif os.path.isdir(full):
+                    shutil.rmtree(full)
+            except Exception:
+                # Ignore cleanup errors
+                pass
+
+    _clear_output_dir(output_dir)
+
+    import sys
+    if output_dir not in sys.path:
+        sys.path.insert(0, output_dir)
+
+    try:
+        # Create and run the crew
+        result = EngineeringTeam().crew().kickoff(inputs=inputs)
+    finally:
+        os.chdir(orig_cwd)
+
+
+def start_ui():
+    # Launch the web UI (Gradio)
+    from engineering_team.ui import start_ui as _start_ui
+    _start_ui()
 
 
 if __name__ == "__main__":
-    run()
+    import sys
+    # Default behavior: launch the web UI. Pass --cli to run the crew directly.
+    if '--cli' in sys.argv:
+        run()
+    else:
+        start_ui()
