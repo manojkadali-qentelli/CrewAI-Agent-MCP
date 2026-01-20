@@ -1,72 +1,85 @@
 import gradio as gr
-from calculator import Calculator
+from accounts import Account, get_share_price
 
-calculator = Calculator()
+demo = Account(1000.0)
 
-def calculate_expression(expression):
+def create_account(initial_balance):
+    global demo
+    demo = Account(initial_balance)
+    return f"Account created with initial balance {initial_balance}"
+
+def deposit(amount):
+    demo.deposit(amount)
+    return f"Deposited {amount}"
+
+def withdraw(amount):
     try:
-        result = calculator.calculate(expression)
-        return f"Result: {result}"
-    except Exception as e:
-        return f"Error: {e}"
+        demo.withdraw(amount)
+        return f"Withdrew {amount}"
+    except ValueError as e:
+        return str(e)
 
-def get_history():
-    history = calculator.get_history()
-    return "\n".join(f"Expression: {expression}, Result: {result}" for expression, result in history)
+def buy(symbol, quantity):
+    try:
+        demo.buy(symbol, quantity)
+        return f"Bought {quantity} shares of {symbol}"
+    except ValueError as e:
+        return str(e)
 
-def clear_input():
-    calculator.clear_input()
-    return "Input cleared."
+def sell(symbol, quantity):
+    try:
+        demo.sell(symbol, quantity)
+        return f"Sold {quantity} shares of {symbol}"
+    except ValueError as e:
+        return str(e)
 
-def reset():
-    calculator.reset()
-    return "Calculator state reset."
+def get_holdings():
+    return str(demo.get_holdings())
 
-def undo():
-    calculator.undo()
-    return "Last operation undone."
+def get_profit_loss():
+    return str(demo.get_profit_loss())
+
+def get_balance():
+    return str(demo.get_balance())
+
+def get_transactions():
+    return "\n".join(demo.get_transactions())
 
 demo = gr.Blocks()
 
 with demo:
-    gr.Header("Simple Calculator")
-    expression = gr.Textbox(label="Enter a mathematical expression")
-    result = gr.Textbox(label="Result")
-    history = gr.Textbox(label="History")
-    input_clear = gr.Button("Clear Input")
-    reset_button = gr.Button("Reset")
-    undo_button = gr.Button("Undo")
-    calculate_button = gr.Button("Calculate")
-
-    calculate_button.click(
-        calculate_expression, 
-        inputs=expression, 
-        outputs=result
-    )
-
-    input_clear.click(
-        clear_input, 
-        inputs=None, 
-        outputs=None
-    )
-
-    reset_button.click(
-        reset, 
-        inputs=None, 
-        outputs=None
-    )
-
-    undo_button.click(
-        undo, 
-        inputs=None, 
-        outputs=None
-    )
-
-    history_button = gr.Button("Get History")
-    history_button.click(
-        get_history, 
-        inputs=None, 
-        outputs=history
-    )
+    gr.Header("Trading Simulation Platform")
+    
+    initial_balance = gr.Number(label="Initial Balance")
+    create_account_button = gr.Button("Create Account")
+    create_account_button.click(create_account, inputs=[initial_balance], outputs=[gr.Textbox(label="Account Creation Status")])
+    
+    deposit_amount = gr.Number(label="Deposit Amount")
+    deposit_button = gr.Button("Deposit")
+    deposit_button.click(deposit, inputs=[deposit_amount], outputs=[gr.Textbox(label="Deposit Status")])
+    
+    withdraw_amount = gr.Number(label="Withdraw Amount")
+    withdraw_button = gr.Button("Withdraw")
+    withdraw_button.click(withdraw, inputs=[withdraw_amount], outputs=[gr.Textbox(label="Withdraw Status")])
+    
+    symbol = gr.Textbox(label="Symbol")
+    quantity = gr.Number(label="Quantity")
+    buy_button = gr.Button("Buy")
+    buy_button.click(buy, inputs=[symbol, quantity], outputs=[gr.Textbox(label="Buy Status")])
+    
+    sell_button = gr.Button("Sell")
+    sell_button.click(sell, inputs=[symbol, quantity], outputs=[gr.Textbox(label="Sell Status")])
+    
+    holdings_button = gr.Button("Get Holdings")
+    holdings_button.click(get_holdings, inputs=[], outputs=[gr.Textbox(label="Holdings")])
+    
+    profit_loss_button = gr.Button("Get Profit/Loss")
+    profit_loss_button.click(get_profit_loss, inputs=[], outputs=[gr.Textbox(label="Profit/Loss")])
+    
+    balance_button = gr.Button("Get Balance")
+    balance_button.click(get_balance, inputs=[], outputs=[gr.Textbox(label="Balance")])
+    
+    transactions_button = gr.Button("Get Transactions")
+    transactions_button.click(get_transactions, inputs=[], outputs=[gr.Textbox(label="Transactions")])
 
 demo.launch()
