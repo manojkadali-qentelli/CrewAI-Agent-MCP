@@ -2,8 +2,39 @@ import os
 import zipfile
 from datetime import datetime
 import gradio as gr
+import time
+from functools import wraps
 
 from engineering_team.crew import EngineeringTeam
+
+
+def exponential_backoff_retry(max_retries=5, initial_delay=2):
+    """Decorator for exponential backoff retry with rate limit handling"""
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            retry_count = 0
+            delay = initial_delay
+            
+            while retry_count < max_retries:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    error_msg = str(e)
+                    # Check for rate limit errors
+                    if 'rate_limit' in error_msg.lower() or '429' in error_msg:
+                        retry_count += 1
+                        if retry_count >= max_retries:
+                            raise RuntimeError(f"Rate limit exceeded after {max_retries} retries. Please try again later.")
+                        
+                        print(f"⏳ Rate limit detected. Retrying in {delay}s (attempt {retry_count}/{max_retries})...")
+                        time.sleep(delay)
+                        delay = min(delay * 2, 60)  # Exponential backoff, max 60s
+                    else:
+                        raise
+            
+        return wrapper
+    return decorator
 
 
 def _zip_output(output_dir: str, target_zip: str):
@@ -32,6 +63,22 @@ def run_kickoff(requirements: str, module_name: str, class_name: str):
         'class_name': class_name,
     }
 
+    # Before running, ensure required LLM support is available (e.g., LiteLLM for Groq)
+    from crewai.llm import LITELLM_AVAILABLE
+    agents_cfg_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'agents.yaml')
+    try:
+        with open(agents_cfg_file, 'r', encoding='utf-8') as f:
+            agents_text = f.read()
+    except Exception:
+        agents_text = ''
+
+    if 'groq/' in agents_text and not LITELLM_AVAILABLE:
+        raise RuntimeError(
+            'Groq models are configured but LiteLLM (litellm) is not installed.\n'
+            'Install litellm (pip install litellm) and set GROQ_API_KEY in environment or .env.\n'
+            'See engineering_team/GROQ_README.md for details.'
+        )
+
     # Change cwd to package root so relative paths in configs work as before
     orig_cwd = os.getcwd()
     os.chdir(package_root)
@@ -56,8 +103,13 @@ def run_kickoff(requirements: str, module_name: str, class_name: str):
     import sys
     if output_dir not in sys.path:
         sys.path.insert(0, output_dir)
+    
     try:
-        EngineeringTeam().crew().kickoff(inputs=inputs)
+        @exponential_backoff_retry(max_retries=5, initial_delay=2)
+        def execute_crew_with_retry():
+            return EngineeringTeam().crew().kickoff(inputs=inputs)
+        
+        execute_crew_with_retry()
     finally:
         os.chdir(orig_cwd)
 

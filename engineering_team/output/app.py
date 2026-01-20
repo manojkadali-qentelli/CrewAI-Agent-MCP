@@ -1,88 +1,72 @@
 import gradio as gr
-from accounts import Account
+from calculator import Calculator
 
-account = None
+calculator = Calculator()
 
-def create_account(username, initial_deposit):
-    global account
-    account = Account(username, float(initial_deposit))
-    return f"Account created for {username} with an initial deposit of ${initial_deposit:.2f}."
-
-def deposit_funds(amount):
-    if account is None:
-        return "Please create an account first."
-    account.deposit(float(amount))
-    return f"Deposited: ${amount:.2f}. Current Balance: ${account.balance:.2f}"
-
-def withdraw_funds(amount):
-    if account is None:
-        return "Please create an account first."
+def calculate_expression(expression):
     try:
-        account.withdraw(float(amount))
-        return f"Withdrew: ${amount:.2f}. Current Balance: ${account.balance:.2f}"
-    except ValueError as e:
-        return str(e)
+        result = calculator.calculate(expression)
+        return f"Result: {result}"
+    except Exception as e:
+        return f"Error: {e}"
 
-def buy_shares(symbol, quantity):
-    if account is None:
-        return "Please create an account first."
-    try:
-        account.buy_shares(symbol, int(quantity))
-        return f"Bought {quantity} shares of {symbol}."
-    except ValueError as e:
-        return str(e)
+def get_history():
+    history = calculator.get_history()
+    return "\n".join(f"Expression: {expression}, Result: {result}" for expression, result in history)
 
-def sell_shares(symbol, quantity):
-    if account is None:
-        return "Please create an account first."
-    try:
-        account.sell_shares(symbol, int(quantity))
-        return f"Sold {quantity} shares of {symbol}."
-    except ValueError as e:
-        return str(e)
+def clear_input():
+    calculator.clear_input()
+    return "Input cleared."
 
-def portfolio_value():
-    if account is None:
-        return "Please create an account first."
-    return f"Total Portfolio Value: ${account.get_portfolio_value():.2f}"
+def reset():
+    calculator.reset()
+    return "Calculator state reset."
 
-def profit_or_loss():
-    if account is None:
-        return "Please create an account first."
-    return f"Profit/Loss: ${account.get_profit_or_loss():.2f}"
+def undo():
+    calculator.undo()
+    return "Last operation undone."
 
-def holdings():
-    if account is None:
-        return "Please create an account first."
-    return account.get_holdings()
+demo = gr.Blocks()
 
-def transactions():
-    if account is None:
-        return "Please create an account first."
-    return account.get_transactions()
+with demo:
+    gr.Header("Simple Calculator")
+    expression = gr.Textbox(label="Enter a mathematical expression")
+    result = gr.Textbox(label="Result")
+    history = gr.Textbox(label="History")
+    input_clear = gr.Button("Clear Input")
+    reset_button = gr.Button("Reset")
+    undo_button = gr.Button("Undo")
+    calculate_button = gr.Button("Calculate")
 
-iface = gr.Interface(
-    fn=create_account,
-    inputs=["text", "text"],
-    outputs="text",
-    title="Trading Account Management",
-    description="Create a trading account and manage funds and shares."
-).add_component(
-    gr.Interface(fn=deposit_funds, inputs="text", outputs="text"),
-).add_component(
-    gr.Interface(fn=withdraw_funds, inputs="text", outputs="text"),
-).add_component(
-    gr.Interface(fn=buy_shares, inputs=["text", "text"], outputs="text"),
-).add_component(
-    gr.Interface(fn=sell_shares, inputs=["text", "text"], outputs="text"),
-).add_component(
-    gr.Interface(fn=portfolio_value, inputs=None, outputs="text"),
-).add_component(
-    gr.Interface(fn=profit_or_loss, inputs=None, outputs="text"),
-).add_component(
-    gr.Interface(fn=holdings, inputs=None, outputs="json"),
-).add_component(
-    gr.Interface(fn=transactions, inputs=None, outputs="json"),
-)
+    calculate_button.click(
+        calculate_expression, 
+        inputs=expression, 
+        outputs=result
+    )
 
-iface.launch()
+    input_clear.click(
+        clear_input, 
+        inputs=None, 
+        outputs=None
+    )
+
+    reset_button.click(
+        reset, 
+        inputs=None, 
+        outputs=None
+    )
+
+    undo_button.click(
+        undo, 
+        inputs=None, 
+        outputs=None
+    )
+
+    history_button = gr.Button("Get History")
+    history_button.click(
+        get_history, 
+        inputs=None, 
+        outputs=history
+    )
+
+demo.launch()

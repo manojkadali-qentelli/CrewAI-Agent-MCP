@@ -2,11 +2,44 @@
 import sys
 import warnings
 import os
+import asyncio
+import time
 from datetime import datetime
+from functools import wraps
 
 from engineering_team.crew import EngineeringTeam
 
 warnings.filterwarnings("ignore", category=SyntaxWarning, module="pysbd")
+
+
+def exponential_backoff_retry(max_retries=5, initial_delay=2):
+    """Decorator for exponential backoff retry with rate limit handling"""
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            retry_count = 0
+            delay = initial_delay
+            
+            while retry_count < max_retries:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    error_msg = str(e)
+                    # Check for rate limit errors
+                    if 'rate_limit' in error_msg.lower() or '429' in error_msg:
+                        retry_count += 1
+                        if retry_count >= max_retries:
+                            print(f"\n❌ Max retries ({max_retries}) reached. Rate limit still active.")
+                            raise
+                        
+                        print(f"\n⏳ Rate limit detected. Waiting {delay}s before retry {retry_count}/{max_retries}...")
+                        time.sleep(delay)
+                        delay = min(delay * 2, 60)  # Exponential backoff, max 60s
+                    else:
+                        raise
+            
+        return wrapper
+    return decorator
 
 # Create engineering_team root output directory if it doesn't exist
 _root_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -31,13 +64,30 @@ class_name = "Account"
 
 def run():
     """
-    Run the research crew.
+    Run the research crew with rate limit handling.
     """
     inputs = {
         'requirements': requirements,
         'module_name': module_name,
         'class_name': class_name
     }
+
+    # Before running, ensure required LLM support is available (e.g., LiteLLM for Groq)
+    from crewai.llm import LITELLM_AVAILABLE
+    # Detect if config references Groq models
+    agents_cfg_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'config', 'agents.yaml')
+    try:
+        with open(agents_cfg_file, 'r', encoding='utf-8') as f:
+            agents_text = f.read()
+    except Exception:
+        agents_text = ''
+
+    if 'groq/' in agents_text and not LITELLM_AVAILABLE:
+        raise RuntimeError(
+            'Groq models are configured but LiteLLM (litellm) is not installed.\n'
+            'Install litellm (pip install litellm) and set GROQ_API_KEY in environment or .env.\n'
+            'See engineering_team/GROQ_README.md for details.'
+        )
 
     # Run the crew from the engineering_team root so outputs land in engineering_team/output
     orig_cwd = os.getcwd()
@@ -70,8 +120,16 @@ def run():
         sys.path.insert(0, output_dir)
 
     try:
-        # Create and run the crew
-        result = EngineeringTeam().crew().kickoff(inputs=inputs)
+        # Wrap kickoff with rate limit retry logic
+        @exponential_backoff_retry(max_retries=5, initial_delay=2)
+        def execute_crew():
+            print("🚀 Starting crew with rate limit handling...")
+            result = EngineeringTeam().crew().kickoff(inputs=inputs)
+            return result
+        
+        result = execute_crew()
+        print("✅ Crew executed successfully!")
+        return result
     finally:
         os.chdir(orig_cwd)
 
