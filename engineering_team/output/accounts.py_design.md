@@ -1,87 +1,141 @@
-# Accounts Module Design
-The `accounts.py` module will contain a single class `Account` that encapsulates the functionality of a simple account management system for a trading simulation platform.
+# Account Management System Design
+## Overview
+The account management system will be implemented in a single Python module named `accounts.py`. The module will contain a class `Account` that encapsulates the functionality of the system.
 
-## Account Class
-The `Account` class will have the following properties and methods:
+## Classes and Methods
+### Account Class
+The `Account` class will have the following methods:
+#### `__init__(initial_deposit)`
+* Initializes a new account with the given initial deposit.
+* Sets the initial balance to the initial deposit.
+* Initializes an empty dictionary to store the holdings (shares owned by the user).
+* Initializes an empty list to store the transactions.
 
-### Properties
-* `balance`: The initial balance of the account
-* `holdings`: A dictionary to store the holdings of the user, where the key is the symbol of the share and the value is the quantity
-* `transactions`: A list to store the transactions made by the user
-* `initial_deposit`: The initial deposit made by the user
+#### `deposit(amount)`
+* Deposits the given amount into the account.
+* Updates the balance accordingly.
 
-### Methods
-#### `__init__(self, initial_balance)`
-* Initializes the account with an initial balance
-* Sets the `initial_deposit` to the initial balance
-* Initializes an empty dictionary for `holdings`
-* Initializes an empty list for `transactions`
+#### `withdraw(amount)`
+* Withdraws the given amount from the account if the balance is sufficient.
+* Updates the balance accordingly.
+* Raises an exception if the withdrawal would result in a negative balance.
 
-#### `deposit(self, amount)`
-* Deposits funds into the account
-* Updates the `balance` property
+#### `buy(symbol, quantity)`
+* Buys the given quantity of shares of the specified symbol if the user can afford it.
+* Updates the holdings and balance accordingly.
+* Adds a transaction record to the list of transactions.
+* Raises an exception if the user cannot afford the purchase.
 
-#### `withdraw(self, amount)`
-* Withdraws funds from the account if the balance is sufficient
-* Updates the `balance` property
-* Raises an error if the withdrawal would leave a negative balance
+#### `sell(symbol, quantity)`
+* Sells the given quantity of shares of the specified symbol if the user owns them.
+* Updates the holdings and balance accordingly.
+* Adds a transaction record to the list of transactions.
+* Raises an exception if the user does not own the shares.
 
-#### `buy(self, symbol, quantity)`
-* Buys shares of the specified symbol
-* Checks if the user has sufficient balance to make the purchase
-* Updates the `holdings` dictionary
-* Updates the `balance` property
-* Adds a transaction to the `transactions` list
-* Raises an error if the user cannot afford the purchase
+#### `get_holdings()`
+* Returns a dictionary containing the current holdings (shares owned by the user).
 
-#### `sell(self, symbol, quantity)`
-* Sells shares of the specified symbol
-* Checks if the user has sufficient shares to sell
-* Updates the `holdings` dictionary
-* Updates the `balance` property
-* Adds a transaction to the `transactions` list
-* Raises an error if the user does not have sufficient shares to sell
+#### `get_balance()`
+* Returns the current balance of the account.
 
-#### `get_holdings(self)`
-* Returns the current holdings of the user
+#### `get_profit_loss()`
+* Returns the profit or loss of the account since the initial deposit.
 
-#### `get_profit_loss(self)`
-* Calculates and returns the profit or loss from the initial deposit
+#### `get_transactions()`
+* Returns a list of all transactions made by the user.
 
-#### `get_balance(self)`
-* Returns the current balance of the account
+#### `get_share_price(symbol)`
+* Returns the current price of the specified share symbol.
+* This method will use a test implementation that returns fixed prices for AAPL, TSLA, GOOGL.
 
-#### `get_transactions(self)`
-* Returns the list of transactions made by the user
+### Transaction Class
+The `Transaction` class will have the following attributes:
+* `symbol`: the symbol of the share
+* `quantity`: the quantity of shares bought or sold
+* `price`: the price of the share at the time of the transaction
+* `type`: the type of transaction (buy or sell)
 
-#### `get_share_price(self, symbol)`
-* A static method that returns the current price of a share
-* Includes a test implementation that returns fixed prices for AAPL, TSLA, GOOGL
+## Example Use Cases
+* Creating a new account: `account = Account(1000)`
+* Depositing funds: `account.deposit(500)`
+* Withdrawing funds: `account.withdraw(200)`
+* Buying shares: `account.buy('AAPL', 10)`
+* Selling shares: `account.sell('AAPL', 5)`
+* Getting holdings: `account.get_holdings()`
+* Getting balance: `account.get_balance()`
+* Getting profit/loss: `account.get_profit_loss()`
+* Getting transactions: `account.get_transactions()`
 
-## get_share_price Function
-The `get_share_price` function will be defined within the `accounts.py` module and will return the current price of a share. The function will have the following signature:
+## Implementation
+The implementation will be in a single Python module named `accounts.py`. The module will contain the `Account` and `Transaction` classes, as well as the `get_share_price` function.
+
 ```python
-def get_share_price(symbol: str) -> float:
-    # Test implementation that returns fixed prices for AAPL, TSLA, GOOGL
+# accounts.py
+
+class Transaction:
+    def __init__(self, symbol, quantity, price, type):
+        self.symbol = symbol
+        self.quantity = quantity
+        self.price = price
+        self.type = type
+
+class Account:
+    def __init__(self, initial_deposit):
+        self.initial_deposit = initial_deposit
+        self.balance = initial_deposit
+        self.holdings = {}
+        self.transactions = []
+
+    def deposit(self, amount):
+        self.balance += amount
+
+    def withdraw(self, amount):
+        if amount > self.balance:
+            raise Exception("Insufficient funds")
+        self.balance -= amount
+
+    def buy(self, symbol, quantity):
+        price = get_share_price(symbol)
+        cost = price * quantity
+        if cost > self.balance:
+            raise Exception("Cannot afford purchase")
+        self.balance -= cost
+        if symbol in self.holdings:
+            self.holdings[symbol] += quantity
+        else:
+            self.holdings[symbol] = quantity
+        self.transactions.append(Transaction(symbol, quantity, price, 'buy'))
+
+    def sell(self, symbol, quantity):
+        if symbol not in self.holdings or self.holdings[symbol] < quantity:
+            raise Exception("Do not own enough shares")
+        price = get_share_price(symbol)
+        revenue = price * quantity
+        self.balance += revenue
+        self.holdings[symbol] -= quantity
+        if self.holdings[symbol] == 0:
+            del self.holdings[symbol]
+        self.transactions.append(Transaction(symbol, quantity, price, 'sell'))
+
+    def get_holdings(self):
+        return self.holdings
+
+    def get_balance(self):
+        return self.balance
+
+    def get_profit_loss(self):
+        return self.balance - self.initial_deposit
+
+    def get_transactions(self):
+        return self.transactions
+
+def get_share_price(symbol):
+    # Test implementation
     prices = {
         'AAPL': 150.0,
         'TSLA': 200.0,
-        'GOOGL': 3000.0
+        'GOOGL': 2500.0
     }
     return prices.get(symbol, 0.0)
 ```
-This function will be used by the `Account` class to retrieve the current price of a share when buying or selling shares.
-
-## Example Usage
-The `Account` class can be used as follows:
-```python
-account = Account(1000.0)
-account.deposit(500.0)
-account.buy('AAPL', 10)
-account.sell('AAPL', 5)
-print(account.get_holdings())
-print(account.get_profit_loss())
-print(account.get_balance())
-print(account.get_transactions())
-```
-This example creates an `Account` object with an initial balance of 1000.0, deposits an additional 500.0, buys 10 shares of AAPL, sells 5 shares of AAPL, and then prints the current holdings, profit/loss, balance, and transactions.
+Note: This implementation is a basic example and may need to be modified to suit the specific requirements of the project.
